@@ -6,6 +6,7 @@ __pycache__/
 storage/*
 !storage/.gitkeep
 data/*.pdf
+!data/mental_health_book.pdf
 !data/.gitkeep
 evaluation/results/*
 !evaluation/results/README.md

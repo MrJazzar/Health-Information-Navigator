@@ -22,9 +22,12 @@ def test_evaluation_dataset_has_twenty_questions_with_verified_chunk_pages() -> 
     assert len(questions) == 20
     assert len({item["id"] for item in questions}) == 20
 
+    chunks_path = Path("storage/chunks.jsonl")
+    if not chunks_path.is_file():
+        pytest.skip("A source PDF and local chunks are required for page verification.")
     chunks = [
         json.loads(line)
-        for line in Path("storage/chunks.jsonl").read_text(encoding="utf-8").splitlines()
+        for line in chunks_path.read_text(encoding="utf-8").splitlines()
     ]
     page_pairs = {
         (chunk["page_start"], chunk.get("pdf_page_start")) for chunk in chunks

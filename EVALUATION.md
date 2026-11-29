@@ -74,11 +74,11 @@ The Week 4 evaluation deliverables now live in
 safety test runner rather than treating the three sample prompts below as the complete
 test set.
 
-- The default Gemini embedding provider sends book chunks and queries to an external
-  API. A local feature-hash fallback captures word and adjacent-word overlap; it is
-  not a trained sentence model and may miss paraphrases.
+- The default local feature-hash embedding provider captures word and adjacent-word
+  overlap; it is not a trained sentence model and may miss paraphrases. Gemini
+  embeddings are an optional external alternative.
 - A similarity threshold is a ranking cutoff, not calibrated confidence.
-- Generation depends on external Gemini availability and can still produce errors.
+- Generation depends on external Groq availability and can still produce errors.
 - Safety rules are explicit lightweight patterns, not comprehensive risk assessment.
   This system is not monitored and cannot provide emergency response.
 - Verify sample questions against the extracted text; review book pages and

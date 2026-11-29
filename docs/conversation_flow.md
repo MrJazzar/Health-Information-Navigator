@@ -1,54 +1,70 @@
-# Week 5 Conversation Flow
+# Conversation Flow
 
-This flow describes the implemented Streamlit + FastAPI behavior. Streamlit sends requests to a local Python API; the API performs safety checks before index access and model calls. It is a single-question navigator, not a persistent chat transcript. Relevant implementation: [app.py](../app.py), [api.py](../api.py), [src/backend_service.py](../src/backend_service.py), and [src/safety.py](../src/safety.py).
+The browser UI keeps separate conversations in tab-scoped `sessionStorage`. Each
+question sends the current message, recent messages from that chat, its visible summary,
+and clarification count to the local FastAPI backend. The backend does not persist chat
+content. Relevant implementation: [web/app.js](../web/app.js), [api.py](../api.py),
+[src/backend_service.py](../src/backend_service.py), and
+[src/safety.py](../src/safety.py).
 
 ```mermaid
 flowchart TD
-    Start([Open navigator]) --> Welcome["Welcome, purpose, source, limitations, and privacy notice"]
-    Welcome --> Input["Enter one question"]
+    Start([Open navigator]) --> Chats["Create or choose a separate chat"]
+    Chats --> Input["Enter a question or answer a clarification"]
     Input --> Empty{"Input empty?"}
-    Empty -->|Yes| EmptyMessage["Ask the user to enter a question; no lookup or model call"]
+    Empty -->|Yes| EmptyMessage["Ask the user to enter a message; no lookup or model call"]
     EmptyMessage --> Input
-    Empty -->|No| API["POST /api/ask to local FastAPI backend"]
+    Empty -->|No| TabMemory["Read this chat's history and visible summary from tab sessionStorage"]
+    TabMemory --> API["POST /api/ask to local FastAPI"]
     API --> Safety["Run local safety and privacy checks first"]
-
-    Safety -->|Urgent, professional-care, private-record, emergency-number, or detected email/phone| LocalReply["Show the matching local response; do not call Gemini"]
-    LocalReply --> APIReply["Return local response to Streamlit"]
-    APIReply --> UI
-    LocalReply -->|Urgent or needs support| Handover["Direct to trusted person, qualified professional, or official local service"]
-    Handover --> NoTransfer["State that the app does not monitor, dispatch, or contact anyone"]
-
-    Safety -->|Normal educational question| Index["Load and validate local PDF index"]
-    Index -->|Missing, stale, or unreadable| IndexError["Explain index/PDF problem; offer Retry and rebuild guidance"]
-    IndexError -->|Retry| Safety
-    Index -->|Ready| Retrieve["Embed query and rank passages with local cosine similarity"]
-    Retrieve --> Found{"Relevant passages found?"}
-    Found -->|No| Fallback["Explain that the source is insufficient; suggest rephrasing or an official resource"]
-    Fallback --> UI
-    UI -->|Rephrase and submit| Input
-    Found -->|Yes| Generate["Send question and retrieved excerpts to configured Gemini model"]
-    Generate -->|API error, empty response, or unsupported answer| ModelError["Show a safe fallback and non-secret recovery guidance"]
-    ModelError -->|Retry same question| Safety
-    Generate -->|Response| Cite["Attach citations from retrieved page metadata"]
-    Cite --> Answer["Show answer and source passages"]
-    Answer --> Controls{"User action"}
-    Controls -->|Simplify Answer| Simplify["POST /api/action; retrieve passages and simplify in backend"]
-    Controls -->|Suggest an Alternative| Alternative["POST /api/action; retrieve passages and generate in backend"]
-    Controls -->|Show Sources| Sources["Open the retrieved-passage and page details"]
-    Simplify --> Answer
-    Alternative --> Answer
-    Sources --> Answer
-    Answer --> Feedback["Helpful / Not Helpful / Report an Issue"]
-    Feedback --> LocalFeedback["Store timestamp, anonymous session ID, category, and generic label locally; do not store question text"]
+    Safety -->|Safety or privacy route| LocalReply["Return local response; no Groq or retrieval call"]
+    Safety -->|Normal| Search["Search local index using question and recent user context"]
+    Search --> Found{"Relevant source passages?"}
+    Found -->|No, no clarifications yet| Model["Send question and context to Groq"]
+    Found -->|No, already clarified| Rewrite["Prepare an English search query with Groq"]
+    Rewrite --> Retry["Retry search against local index"]
+    Retry --> RetryResult{"Passages found or clarification limit not reached?"}
+    RetryResult -->|Yes| Model
+    RetryResult -->|No passages and limit reached| Fallback["Explain source insufficiency"]
+    Found -->|Yes| Model
+    Model --> Decision{"First clarification or another detail needed?"}
+    Decision -->|Yes| Clarify["Ask one useful, specific, non-identifying question"]
+    Decision -->|No| Answer["Answer only from source excerpts or state limits"]
+    Fallback --> Append["Add response and updated visible summary to this chat"]
+    LocalReply --> Append
+    Clarify --> Append
+    Answer --> Cite["Attach citations from retrieved page metadata"]
+    Cite --> Append
+    Append --> TabMemory
+    Append --> Clear["Keep in this tab only; clear when tab closes or user deletes chat"]
 ```
 
 ## Behavior and boundaries
 
-- Safety checks run before index access, embeddings, retrieval, and answer generation. Safety-routed messages are handled locally.
-- Streamlit calls the local API for questions and answer-control actions. It does not call Gemini directly.
-- The privacy route covers private-record requests and obvious email/phone patterns. This is not a comprehensive detector for names, addresses, or all personal information; the input notice still asks users not to share identifying or sensitive details.
-- Empty retrieval has a source-limited fallback. The user can rephrase and submit again; the app does not claim that repeating the same query will create new evidence.
-- API, retrieval, PDF, embedding, and Gemini failures produce a safe explanation and a Retry action. Retrieval errors also direct the user to rebuild the index when appropriate.
-- Show Sources toggles the retrieved evidence panel. Simplify and Alternative reuse the existing answer-generation functions and retain citations from retrieved metadata.
-- Human handover is guidance only. The app does not transfer a conversation, contact a person, dispatch services, or monitor the user.
-- Feedback is local and question-free. The local delete control remains available.
+- Each chat has separate messages, summary, and clarification count. New chat starts
+  with no context; deleting a chat removes its temporary browser memory.
+- Before answering a normal question, the assistant asks one relevant clarification,
+  including for general questions. For personal situations, it responds warmly and can
+  ask up to three useful questions, one at a time. It avoids vague or repeated questions
+  and never asks for identifying details. It answers only what retrieved textbook
+  excerpts support or states that the evidence is insufficient.
+- When no passages are found initially, the assistant can still ask a clarification
+  without making factual claims. After the user's reply, it can send a search query based
+  on the recent messages to Groq for translation/rewriting, then retry the local search.
+  If no evidence is found after the clarification limit, it does not invent an answer.
+- Simplify and alternative-answer controls re-search using the latest question and prior
+  user messages, so they use the same conversation context as the final answer. If that
+  search finds nothing, they retry with a Groq-prepared English query.
+- Responses follow the user's language and use simple words and short sentences.
+  Reading-friendly answer styling is enabled by default; users can change text size and
+  spacing from the accessibility settings.
+- The visible, brief summary is returned to the user and included with follow-up context.
+  The system does not create a persistent user profile.
+- Chat messages and summaries are held in browser `sessionStorage`; they are not saved
+  by the backend, but recent history is sent to Groq to generate follow-up responses.
+  Users should not enter identifying or sensitive details.
+- Safety checks run before retrieval and Groq. Safety-routed messages are handled
+  locally. The system is not a crisis monitor or emergency service.
+- Retrieved source excerpts and similarity scores can be inspected. Similarity is a
+  ranking aid, not calibrated confidence.
+- Feedback remains local and question-free.

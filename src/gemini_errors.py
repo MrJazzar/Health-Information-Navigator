@@ -1,4 +1,4 @@
-"""Classification for Gemini API failures without exposing credentials."""
+"""Classification for API failures without exposing credentials."""
 
 from __future__ import annotations
 

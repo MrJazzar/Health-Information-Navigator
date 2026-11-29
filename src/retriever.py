@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +15,13 @@ import numpy as np
 from src.embeddings import EmbeddingProvider, normalize_rows
 
 INDEX_VERSION = 1
+_TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
+_STOP_WORDS = frozenset(
+    "a an and are as at be been by can do does for from had has have how i in "
+    "is it its me my of on or our the their them these they this to was were what "
+    "when where which who with you your".split()
+)
+_LEXICAL_RERANK_WEIGHT = 0.1
 
 
 class RetrievalError(RuntimeError):
@@ -118,6 +128,53 @@ def retrieve(
     ]
 
 
+def _lexical_scores(query: str, chunks: list[dict[str, Any]]) -> np.ndarray:
+    query_terms = {
+        token
+        for token in _TOKEN_PATTERN.findall(query.casefold())
+        if len(token) > 2 and token not in _STOP_WORDS
+    }
+    if not query_terms:
+        return np.zeros(len(chunks), dtype=np.float32)
+
+    documents = [
+        [
+            token
+            for token in _TOKEN_PATTERN.findall(chunk["text"].casefold())
+            if len(token) > 2 and token not in _STOP_WORDS
+        ]
+        for chunk in chunks
+    ]
+    document_frequencies = Counter(
+        term for document in documents for term in set(document)
+    )
+    document_count = len(documents)
+    average_length = sum(map(len, documents)) / document_count or 1.0
+    scores = np.zeros(document_count, dtype=np.float32)
+
+    for index, document in enumerate(documents):
+        frequencies = Counter(document)
+        for term in query_terms:
+            frequency = frequencies[term]
+            if not frequency:
+                continue
+            inverse_frequency = math.log(
+                1
+                + (document_count - document_frequencies[term] + 0.5)
+                / (document_frequencies[term] + 0.5)
+            )
+            length_normalizer = 1.2 * (
+                0.25 + 0.75 * len(document) / average_length
+            )
+            scores[index] += (
+                inverse_frequency
+                * frequency
+                * 2.2
+                / (frequency + length_normalizer)
+            )
+    return scores
+
+
 def rank_chunks(
     query: str,
     chunks: list[dict[str, Any]],
@@ -135,9 +192,18 @@ def rank_chunks(
     query_vector = provider.embed_query(query)
     if query_vector.shape[1] != embeddings.shape[1]:
         raise RetrievalError("Query and index embedding dimensions do not match.")
-    scores = normalize_rows(embeddings) @ normalize_rows(query_vector)[0]
-    ranked = np.argsort(-scores)[:top_k]
+    similarities = normalize_rows(embeddings) @ normalize_rows(query_vector)[0]
+    lexical_scores = _lexical_scores(query, chunks)
+    max_lexical_score = float(lexical_scores.max())
+    if max_lexical_score > 0:
+        ranking_scores = (
+            (1 - _LEXICAL_RERANK_WEIGHT) * similarities
+            + _LEXICAL_RERANK_WEIGHT * lexical_scores / max_lexical_score
+        )
+    else:
+        ranking_scores = similarities
+    ranked = np.argsort(-ranking_scores)[:top_k]
     return [
-        {**chunks[int(index)], "similarity": float(scores[int(index)])}
+        {**chunks[int(index)], "similarity": float(similarities[int(index)])}
         for index in ranked
     ]

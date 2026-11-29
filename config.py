@@ -57,11 +57,15 @@ else:
         _existing_pdfs[0] if len(_existing_pdfs) == 1 else _standard_pdf
     )
 
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
-EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "gemini").strip().lower()
+EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "local").strip().lower()
 GEMINI_EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "").strip()
 RETRIEVAL_TOP_K = _int_env("RETRIEVAL_TOP_K", 3)
-RETRIEVAL_MIN_SIMILARITY = _float_env("RETRIEVAL_MIN_SIMILARITY", 0.62)
+RETRIEVAL_MIN_SIMILARITY = _float_env(
+    "RETRIEVAL_MIN_SIMILARITY",
+    0.08 if EMBEDDING_PROVIDER == "local" else 0.62,
+)
 CHUNK_SIZE_CHARS = _int_env("CHUNK_SIZE_CHARS", 2600)
 CHUNK_OVERLAP_CHARS = _int_env("CHUNK_OVERLAP_CHARS", 400, minimum=0)

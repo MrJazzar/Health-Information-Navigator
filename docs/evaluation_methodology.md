@@ -2,17 +2,16 @@
 
 ## Verified implementation facts
 
-- **LLM and SDK:** Google Gemini API through the official `google-genai` SDK. The
-  current local configuration uses stable `gemini-3.6-flash` for generation and
-  `gemini-embedding-2` for embeddings, as listed in the [Google model catalog](https://aistudio.google.com/docs/models).
+- **Answer generation:** Groq API through the official `groq` Python SDK, using
+  `GROQ_MODEL` (default `openai/gpt-oss-120b`).
 - **Interface/backend:** Python 3.13.2 in the project virtual environment and Streamlit.
 - **Source extraction:** `pypdf` extracts per-page text locally. The report retains
   physical PDF pages and printed book page labels where recognized/inferred; it flags
   low-text or image-heavy pages and does not run OCR.
 - **Chunking:** sentence-aware character-size chunks, page-specific metadata, JSONL
   storage; current defaults are 2,600 characters and 400 overlap.
-- **Embeddings and retrieval:** Gemini API encodes chunks and query using document /
-  question-answering task formatting. The vectors are stored locally. NumPy performs
+- **Embeddings and retrieval:** Local feature-hash embeddings are the default;
+  optionally, the Gemini API can encode chunks and queries. The vectors are stored locally. NumPy performs
   normalized cosine ranking. Top 3 passages above the configured threshold are sent
   to answer generation; the evaluator inspects unthresholded Recall@5.
 - **Generation and citations:** retrieved passages are placed in the prompt as
@@ -21,8 +20,9 @@
   supported.
 - **Safety and privacy:** phrase-pattern routing runs before embedding/generation for
   urgent, professional-care, private-record, and location-specific emergency-number
-  requests. The app does not log the submitted question in feedback. This is not a
-  comprehensive classifier.
+  requests. The app does not log the submitted question in feedback; reasons entered
+  for negative ratings or issue reports are saved locally. This is not a comprehensive
+  classifier.
 - **Testing:** pytest offline tests and separate command-line evaluation/safety
   runners. No new runtime package is required for evaluation.
 
@@ -49,10 +49,10 @@ From the project root in Windows PowerShell:
 python -m evaluation.run_evaluation
 ```
 
-Default mode calls the embedding API for retrieval but does **not** call generation.
-It reports Recall@5 and retrieval-only latency. For generated answers, the runner
-processes questions sequentially through the application's Gemini embedding,
-retrieval-threshold, and answer-generation path. It writes JSON and CSV before
+With the default local embedding provider, retrieval runs locally and does **not** call
+an external API. The runner reports Recall@5 and retrieval-only latency. For generated
+answers, the runner processes questions sequentially through the configured embedding,
+retrieval-threshold, and Groq answer-generation path. It writes JSON and CSV before
 processing, then refreshes them after each question. To begin with the requested
 three-question pilot:
 

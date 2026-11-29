@@ -41,7 +41,7 @@ class EmbeddingProvider(ABC):
 
 
 class LocalHashEmbedding(EmbeddingProvider):
-    """Small deterministic feature-hash vectors; requires no downloaded model."""
+    """Small deterministic local vectors; requires no downloaded model or API."""
 
     def __init__(self, dimensions: int = 1024) -> None:
         if dimensions < 32:
@@ -50,13 +50,18 @@ class LocalHashEmbedding(EmbeddingProvider):
 
     @property
     def identifier(self) -> str:
-        return f"local-hash-v1-{self.dimensions}"
+        return f"local-hash-v2-chargram-{self.dimensions}"
 
     def embed_texts(self, texts: Sequence[str]) -> np.ndarray:
         vectors = np.zeros((len(texts), self.dimensions), dtype=np.float32)
         for row, text in enumerate(texts):
             tokens = _TOKEN_PATTERN.findall(text.casefold())
             features = tokens + [f"{a}_{b}" for a, b in zip(tokens, tokens[1:])]
+            for token in tokens:
+                features.extend(
+                    f"char:{token[max(0, start):start + 4]}"
+                    for start in range(max(1, len(token) - 3))
+                )
             for feature in features:
                 digest = hashlib.blake2b(feature.encode("utf-8"), digest_size=8).digest()
                 value = int.from_bytes(digest, "little")

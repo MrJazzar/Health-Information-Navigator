@@ -1,4 +1,4 @@
-"""HTTP client used by the Streamlit interface to call the Python backend."""
+"""HTTP client used by optional Python integrations to call the web backend."""
 
 from __future__ import annotations
 

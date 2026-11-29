@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from src.embeddings import GeminiEmbedding, LocalHashEmbedding
-from src.retriever import RetrievalError, load_index, retrieve, save_index
+from src.retriever import RetrievalError, load_index, rank_chunks, retrieve, save_index
 
 
 def test_cosine_ranking_and_similarity_threshold() -> None:
@@ -32,6 +32,55 @@ def test_cosine_ranking_and_similarity_threshold() -> None:
     assert results[0]["chunk_id"] == "one"
     assert 0 <= results[0]["similarity"] <= 1
     assert retrieve("listen and support a peer", chunks, vectors, provider, 2, 0.99) == []
+
+
+def test_lexical_reranking_surfaces_an_exact_source_example() -> None:
+    provider = LocalHashEmbedding(dimensions=128)
+    chunks = [
+        {
+            "chunk_id": "reframing",
+            "source_filename": "book.pdf",
+            "page_start": 66,
+            "page_end": 66,
+            "text": "Reframe the stress response as a signal that your body is getting ready for a challenge.",
+        },
+        {
+            "chunk_id": "box-breathing",
+            "source_filename": "book.pdf",
+            "page_start": 68,
+            "page_end": 68,
+            "text": (
+                "Reducing your stress response in the moment. For example, try "
+                "this box breathing technique."
+            ),
+        },
+    ]
+    vectors = provider.embed_texts([chunk["text"] for chunk in chunks])
+
+    results = rank_chunks(
+        "What does the book offer as an example of reducing a stress response in the moment?",
+        chunks,
+        vectors,
+        provider,
+        top_k=2,
+    )
+
+    assert results[0]["chunk_id"] == "box-breathing"
+
+
+def test_local_embeddings_use_character_features() -> None:
+    provider = LocalHashEmbedding(dimensions=128)
+    chunks = [
+        {"text": "stress management and relaxation"},
+        {"text": "campus library research"},
+    ]
+
+    vectors = provider.embed_texts([chunk["text"] for chunk in chunks])
+    query = provider.embed_query("stress management")
+
+    assert provider.identifier.startswith("local-hash-v2")
+    assert vectors.shape == (2, 128)
+    assert query.shape == (1, 128)
 
 
 def test_index_round_trip_and_staleness(tmp_path: Path) -> None:

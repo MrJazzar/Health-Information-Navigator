@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Mental Health Navigator</title>
+  <link rel="stylesheet" href="/static/styles.css?v=clarification-flow-20261129">
+</head>
+<body class="reading-mode">
+  <a class="skip-link" href="#question">Skip to question</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Mental Health Navigator home">
+      <span class="brand-mark" aria-hidden="true">+</span>
+      <span>Mental Health <strong>Navigator</strong></span>
+    </a>
+    <button class="icon-button" id="settingsButton" type="button" aria-expanded="false" aria-controls="settingsPanel">
+      <span aria-hidden="true">Aa</span><span class="sr-only">Accessibility settings</span>
+    </button>
+  </header>
+
+  <aside class="settings-panel" id="settingsPanel" aria-hidden="true">
+    <div class="panel-heading">
+      <h2>Accessibility</h2>
+      <button class="icon-button" id="closeSettings" type="button" aria-label="Close accessibility settings">×</button>
+    </div>
+    <fieldset>
+      <legend>Text size</legend>
+      <label><input type="radio" name="textSize" value="normal" checked> Normal</label>
+      <label><input type="radio" name="textSize" value="large"> Large</label>
+      <label><input type="radio" name="textSize" value="xlarge"> Extra large</label>
+    </fieldset>
+    <label class="toggle"><input type="checkbox" id="readingModeToggle" checked> Reading-friendly answer style</label>
+    <p class="settings-help">Uses larger answer text, more line and word spacing, and shorter, simpler wording.</p>
+    <label class="toggle"><input type="checkbox" id="spacingToggle"> Increase line and letter spacing</label>
+  </aside>
+
+  <main class="layout">
+    <section class="hero" aria-labelledby="pageTitle">
+      <div class="eyebrow">Student wellbeing · educational information</div>
+      <h1 id="pageTitle">How can I help you today?</h1>
+      <p class="lede">Ask for clear, source-grounded information about wellbeing, stress, peer support, or finding help.</p>
+
+      <div class="notice" role="note">
+        <strong>Educational support only</strong>
+        <span>This system does not diagnose or provide treatment. If you are in immediate danger, contact local emergency services.</span>
+      </div>
+      <p class="memory-disclosure">Conversation memory stays in this browser tab, is sent with follow-up questions to Groq, and clears when the tab closes. Avoid sharing personal or sensitive details.</p>
+
+      <div id="onboarding" class="onboarding">
+        <div class="step-track" aria-label="Onboarding progress">
+          <span class="step active"></span><span class="step"></span><span class="step"></span>
+        </div>
+        <div class="onboarding-copy">
+          <span class="step-label" id="stepLabel">Step 1 of 3</span>
+          <h2 id="onboardingTitle">See how it works</h2>
+          <p id="onboardingText">Ask a question and inspect the textbook passages used to support the answer.</p>
+        </div>
+        <div class="onboarding-actions">
+          <button type="button" class="secondary-button" id="skipOnboarding">Skip</button>
+          <button type="button" class="primary-button" id="nextOnboarding">Next</button>
+        </div>
+      </div>
+
+      <section class="chat-manager" aria-label="Separate conversations">
+        <div class="chat-manager-heading">
+          <div>
+            <h2>Your conversations</h2>
+            <p>Each chat has its own temporary context.</p>
+          </div>
+          <button type="button" class="secondary-button" id="newChat">New chat</button>
+        </div>
+        <div id="chatList" class="chat-list" aria-label="Chat list"></div>
+        <button type="button" class="text-button delete-chat-button" id="deleteChat">Delete this chat</button>
+      </section>
+
+      <form id="questionForm" class="question-form">
+        <label for="question">Ask or add a detail</label>
+        <textarea id="question" name="question" maxlength="1500" rows="3" placeholder="For example: What are some ways students can support a stressed peer?"></textarea>
+        <div class="form-footer">
+          <span class="privacy-note">Avoid names, contact details, and sensitive personal information.</span>
+          <button class="primary-button" id="submitQuestion" type="submit">Send <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+
+      <div class="suggestions" aria-label="Suggested questions">
+        <button type="button" data-question="How can I support a stressed friend?">Support a friend</button>
+        <button type="button" data-question="What is student wellbeing?">Understand wellbeing</button>
+        <button type="button" data-question="How can students find mental health support?">Find support</button>
+      </div>
+    </section>
+
+    <aside class="answer-column" aria-live="polite" aria-busy="false" id="answerColumn">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon" aria-hidden="true">⌁</div>
+        <h2>Your answer will appear here</h2>
+        <p>Ask a question to receive an explanation and verifiable source passages.</p>
+      </div>
+
+      <article class="answer-card hidden" id="answerCard">
+        <div class="answer-heading">
+          <span class="answer-label">Conversation</span>
+          <button type="button" class="text-button" id="copyAnswer">Copy</button>
+        </div>
+        <section class="memory-card" aria-live="polite">
+          <div class="memory-heading">
+            <strong>What this chat remembers</strong>
+            <span>Only this browser tab</span>
+          </div>
+          <p id="memorySummary">A short summary will appear here as you chat.</p>
+        </section>
+        <div id="conversationLog" class="conversation-log" aria-label="Conversation messages"></div>
+
+        <div class="answer-actions" id="answerActions">
+          <button type="button" class="secondary-button" id="simplifyButton">Simplify</button>
+          <button type="button" class="secondary-button" id="alternativeButton">Alternative</button>
+          <button type="button" class="secondary-button" id="sourcesButton" aria-expanded="false" aria-controls="sourcesPanel">Sources</button>
+        </div>
+
+        <section class="control-result hidden" id="controlResult" aria-live="polite">
+          <h3 id="controlTitle"></h3>
+          <div id="controlText"></div>
+        </section>
+
+        <section class="sources hidden" id="sourcesPanel">
+          <h3>Retrieved evidence</h3>
+          <p class="source-note">Similarity ranks passages; they are not calibrated confidence scores.</p>
+          <div id="sourcesList"></div>
+        </section>
+
+        <div class="feedback" aria-label="Feedback on this answer">
+          <p class="feedback-prompt" id="feedbackPrompt">Was this useful?</p>
+          <div class="feedback-actions">
+            <button type="button" data-feedback="helpful" aria-pressed="false"><span aria-hidden="true">✓</span> Helpful</button>
+            <button type="button" data-feedback="not_helpful" aria-pressed="false"><span aria-hidden="true">×</span> Not helpful</button>
+            <button type="button" data-feedback="report_issue" aria-pressed="false">Report an issue</button>
+          </div>
+          <form id="feedbackReasonForm" class="feedback-reason hidden">
+            <label id="feedbackReasonLabel" for="feedbackReason">What could be improved?</label>
+            <textarea id="feedbackReason" name="reason" maxlength="1000" rows="3" required></textarea>
+            <p class="feedback-privacy">Your reason is saved in a local file. Do not include names or private health details.</p>
+            <div class="feedback-reason-actions">
+              <button type="submit" class="primary-button">Send reason</button>
+              <button type="button" class="secondary-button" id="cancelFeedbackReason">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </article>
+
+      <section class="privacy-card">
+        <details>
+          <summary>Privacy and local data</summary>
+          <p>Chat messages and their visible summaries stay in this browser tab only and are sent with follow-ups to Groq along with retrieved book passages. They are cleared when the tab closes; avoid sharing identifying or sensitive personal details. Feedback reasons are saved in the local feedback file; do not include identifying or private health details. The chat question itself is not stored with feedback.</p>
+          <button type="button" class="text-button" id="deleteFeedback">Delete local feedback</button>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <div class="toast hidden" id="toast" role="status"></div>
+  <script src="/static/app.js?v=action-context-20261129" defer></script>
+</body>
+</html>

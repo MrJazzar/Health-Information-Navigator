@@ -40,7 +40,8 @@ production-grade privacy/security certification.
 
 - **Python 3.11:** available in the implementation environment and familiar for a
   university prototype.
-- **Streamlit:** concise local interface with built-in forms and expandable details.
+- **HTML/CSS/JavaScript + FastAPI:** separate browser interface and local HTTP API,
+  with no Streamlit runtime dependency.
 - **pypdf:** local extraction while preserving PDF page positions; no OCR or external
   upload is initiated by extraction.
 - **Google Gen AI SDK embeddings (default):** sends document chunks and queries to a

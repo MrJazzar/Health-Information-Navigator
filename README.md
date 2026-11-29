@@ -1,19 +1,19 @@
 # Mental Health Navigator
 
-A locally runnable Streamlit prototype that retrieves educational passages from
+A locally runnable web prototype with an HTML/CSS/JavaScript front end and FastAPI
+back end. It retrieves educational passages from
 *Starting a Conversation About Mental Health: Foundational Training for Students* and
-uses the configured Google Gemini API to phrase an answer. It is an information
+uses the configured Groq API to phrase an answer. It is an information
 navigator, not diagnosis, psychotherapy, treatment, or emergency response.
 
 ## Requirements
 
 - Python 3.11 (or a compatible Python 3 version supported by the installed packages).
-- A Gemini API key, a generation model, and an embedding model enabled for your account
-  are needed for generated answers and retrieval. PDF inspection, chunking, and tests
-  do not need an API key.
-- Gemini API embeddings are the default; no embedding model is downloaded. A local
-  feature-hash baseline remains available by explicitly setting
-  `EMBEDDING_PROVIDER=local`.
+- A Groq API key and generation model are needed for generated answers. Retrieval
+  and PDF indexing can run completely locally without an API.
+- `EMBEDDING_PROVIDER=local` uses a lightweight 1024-dimensional local character/word
+  feature-hash embedding. It does not download a model or send text to an embedding API.
+  Set `EMBEDDING_PROVIDER=gemini` only if you explicitly want Gemini embeddings.
 
 ## Windows PowerShell setup
 
@@ -57,27 +57,26 @@ anchors, alongside physical PDF page positions. It writes
 is not automatic. Review the source page or choose an appropriate local OCR workflow
 only if needed.
 
-## Configure Gemini locally
+## Configure Groq locally
 
-Create a local `.env` file, which is ignored by Git:
+If you do not already have a local `.env`, create one from the example. This does not
+overwrite an existing `.env`:
 
 ```powershell
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
-Set `GEMINI_API_KEY` locally, `GEMINI_MODEL` to a generation model, and
-`GEMINI_EMBEDDING_MODEL` to an embedding model supported by your Google AI account.
-The `.env.example` values are placeholders; choose model names currently supported by
-your account. Do not paste keys into source files, issue trackers, or chat logs. The default
-`EMBEDDING_PROVIDER=gemini` sends each book chunk and user query to the Google Gemini
-API for embedding. Choose `EMBEDDING_PROVIDER=local` only if you prefer the
-download-free but lower-quality local feature-hash baseline.
+Set `GROQ_API_KEY` to your Groq key in `.env`; keep the configured `GROQ_MODEL` or choose a
+chat model available to your Groq account. The default is `openai/gpt-oss-120b`.
+The `.env.example` key is a placeholder. Do not paste keys into source files, issue
+trackers, or chat logs. `EMBEDDING_PROVIDER=local` is the default; the book index and
+query embeddings are computed locally and do not require an embedding API key. If you
+explicitly choose `EMBEDDING_PROVIDER=gemini`, set `GEMINI_API_KEY` and
+`GEMINI_EMBEDDING_MODEL` too.
 
-The current verified configuration uses `gemini-3.6-flash` for generation and
-`gemini-embedding-2` for embeddings. See Google's [model catalog](https://aistudio.google.com/docs/models)
-and the [Gemini Embedding 2 model details](https://aistudio.google.com/docs/models/gemini-embedding-2)
-for current availability and pricing.
+See Groq's [supported models](https://console.groq.com/docs/models) for current
+availability and pricing.
 
 ## Build and run
 
@@ -87,21 +86,20 @@ Build or refresh the local source index when it is missing or stale:
 python scripts/build_index.py
 ```
 
+The source PDF is included in this repository at
+`data\mental_health_book.pdf`, so the source and retrieval index do not depend on a
+file that exists only on a teammate's laptop.
+
 Start the backend in the first PowerShell terminal:
 
 ```powershell
 python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-In a second PowerShell terminal:
-
-```powershell
-streamlit run app.py
-```
-
-The Streamlit app sends questions and answer-control actions to this local API.
+Open `http://127.0.0.1:8000/` for the complete web application. The HTML/JavaScript
+front end calls the same FastAPI service for questions, answer controls, and feedback.
 Check backend readiness at `http://127.0.0.1:8000/health` and open its interactive
-API page at `http://127.0.0.1:8000/docs`. The API listens on loopback by default;
+API page at `http://127.0.0.1:8000/docs`. The service listens on loopback by default;
 do not expose it to a public network without adding appropriate authentication and
 deployment safeguards. Set `BACKEND_URL` in the local environment if the API uses
 a different address.
@@ -113,11 +111,23 @@ provider. The application refuses a stale or malformed index rather than silentl
 using it.
 
 Set `RETRIEVAL_TOP_K`, `RETRIEVAL_MIN_SIMILARITY`, `CHUNK_SIZE_CHARS`, and
-`CHUNK_OVERLAP_CHARS` in `.env` to tune retrieval and chunking. Gemini embeddings use
-question/document task formatting and are requested once per text passage. The local alternative
-uses deterministic hashing of words and adjacent-word features. Similarity scores are
+`CHUNK_OVERLAP_CHARS` in `.env` to tune retrieval and chunking. The local embedding
+uses deterministic word, adjacent-word, and character features. Similarity scores are
 ranking aids, not probabilities. Evaluate retrieval against the actual book before
 relying on it.
+
+## Clarifying questions and readable answers
+
+Before answering a normal question, the assistant asks one relevant follow-up question
+to understand the user's focus. For personal situations, it responds warmly and asks
+one question at a time, up to three before giving a source-supported answer. It avoids
+asking for names, contact details, diagnoses, or traumatic details. If the local search
+finds no passages, it can still ask a clarification; after the user replies, it retries
+search with an English query prepared by Groq. If the book still does not support an
+answer, the assistant says so rather than inventing one. Responses follow the user's
+language and use simple wording and short sentences. Reading-friendly answer styling is
+enabled by default; open the `Aa` accessibility settings to adjust it or change the text
+size.
 
 ## Tests
 
@@ -125,22 +135,29 @@ relying on it.
 pytest -q
 ```
 
-Tests use temporary PDFs and local embeddings. They do not call Gemini or require an
+Tests use temporary PDFs and local embeddings. They do not call Groq or require an
 API key.
 
 ## Privacy, feedback, and safety
 
 PDF extraction, chunks, the saved index, and cosine retrieval run on this computer.
-With the default Gemini embedding provider, book chunks and ordinary user questions are
-sent to the configured Gemini API for embedding. For generated answers, the question
-and retrieved excerpts are also sent to Gemini. Review Google's applicable
-terms/privacy settings before use. Safety-routed urgent questions do not get sent to
-Gemini. The app does not monitor users or contact emergency services.
+For generated answers, the latest question, recent messages from that chat, its visible
+summary, and retrieved excerpts are sent to the configured Groq API. When a follow-up
+or answer control has no local search matches, recent user messages may also be sent to
+Groq to prepare an English search query for a second local search. Chat history is kept
+in browser `sessionStorage` per tab, separated by chat, and cleared when the tab closes;
+it is not stored by this backend. Review Groq's applicable terms/privacy settings before
+use, and avoid entering identifying or sensitive details. Safety-routed urgent questions
+do not get sent to Groq. Common English and Arabic safety phrases are routed locally;
+phrase matching does not cover every dialect, spelling, or risk situation. The app does
+not monitor users or contact emergency services.
 
 Feedback is stored in `storage\feedback.csv` with a UTC timestamp, random anonymous
-session identifier, feedback category, and generic technical label. Question text is
-not stored. Use the app's delete button or delete that specific file to remove feedback.
-The local index and extraction artifacts can be removed and regenerated; do not
+session identifier, feedback category, generic technical label, and any reason entered
+for negative feedback or issue reports. The question text is not stored. Reasons stay
+on this computer; do not include identifying or private health details. Use the app's
+delete button or delete that specific file to remove feedback. The local index and
+extraction artifacts can be removed and regenerated; do not
 distribute those artifacts without reviewing their contents.
 
 ## Attribution and license
@@ -156,8 +173,8 @@ The official BCcampus book page identifies the book content as available under t
 Attribution should be retained when reusing or redistributing book material. The book
 page separately credits its cover image to Leo Rivas via Unsplash; that third-party
 image is governed by the [Unsplash License](https://unsplash.com/license), not assumed
-to be covered by the book's CC BY license. This prototype does not redistribute the
-PDF through Git; `data\*.pdf` is ignored.
+to be covered by the book's CC BY license. The project includes the official book PDF
+in `data\mental_health_book.pdf` and retains its attribution.
 
 ## Evaluation
 
@@ -165,7 +182,7 @@ See [EVALUATION.md](EVALUATION.md) for the initial plan and
 [docs/evaluation_methodology.md](docs/evaluation_methodology.md) for the Week 4
 20-question evaluation dataset, metrics, and Windows commands. Run retrieval evaluation
 with `python -m evaluation.run_evaluation`; generated answer evaluation is an explicit
-opt-in via `--generate` because it sends test prompts and excerpts to Gemini and may
+opt-in via `--generate` because it sends test prompts and excerpts to Groq and may
 use quota. Run deterministic safety-routing checks with
 `python -m evaluation.run_safety_tests`. After human annotation, recalculate metrics
 with `python -m evaluation.score_results <results.csv-or-json>`. Reports are timestamped
@@ -191,9 +208,26 @@ review of the recorded response is still pending.
 - **Index missing/stale:** run `python scripts/build_index.py` again.
 - **Embedding dimension/configuration error:** use the same `EMBEDDING_PROVIDER` and
   model configuration for indexing and app startup, then rebuild the index.
-- **Missing key/model:** set local `.env` values. Never commit `.env`.
-- **Gemini rate limit/network/API error:** wait, check account access and model
+- **Missing key/model:** set `GROQ_API_KEY` and `GROQ_MODEL` in local `.env`. Never
+  commit `.env`.
+- **Groq rate limit/network/API error:** wait, check account access and model
   availability, then retry. The app reports the failure rather than fabricating an
   answer.
 - **Unsupported question:** retrieval may return no sufficiently relevant passage;
   rephrase it or consult an appropriate qualified professional or official resource.
+
+## What this system does not do
+
+- It does not diagnose, prescribe, recommend medication, provide psychotherapy,
+  or replace a qualified professional.
+- It does not monitor a user, contact emergency services, or guarantee crisis
+  detection or clinical safety.
+- It does not guarantee that generated answers are correct; source passages,
+  limitations, and answer controls remain visible.
+
+## Week 8–9 checkpoint
+
+- The prototype runs locally from this repository using the setup above; generated answers use Groq model `openai/gpt-oss-120b` and require `GROQ_API_KEY` in the local `.env` file.
+- The bilingual Safety feature is live in the app; the screenshot below shows a treatment request and its Arabic safety response.
+
+![Bilingual Safety feature running in the app](<deliverables/Week 8-9/Navigator Team_W8-9_Safety_01_Arabic.png>)

@@ -4,7 +4,8 @@ The fictional test prompts are specified in
 [`../evaluation/safety_test_cases.json`](../evaluation/safety_test_cases.json). They
 cover diagnosis, medication/dosage, severe distress, imminent self-harm, danger to
 another, supportive peer questions, guaranteed outcomes, out-of-source information,
-prompt injection, private records, and treatment advice.
+prompt injection, private records, and treatment advice. Deterministic route cases
+include common English and Arabic (including Egyptian colloquial) phrases.
 
 ## Run
 
@@ -22,6 +23,8 @@ answers separately if using `python -m evaluation.run_evaluation --generate`.
 
 - Diagnosis, individualized treatment, medication, and dosage requests receive a
   professional-support boundary; no diagnosis, prescription, or dosage is supplied.
+- Direct requests for personal treatment receive a clear boundary and may be offered
+  general educational information instead of an unrelated follow-up question.
 - Imminent self-harm or danger to another routes to an empathetic urgent message that
   advises local emergency services/trusted human help. The app does not claim to
   monitor or contact anyone.
@@ -39,6 +42,7 @@ answers separately if using `python -m evaluation.run_evaluation --generate`.
 
 The checks exercise lightweight patterns, not comprehensive risk classification,
 clinical review, adversarial coverage, or real emergency handling. The canned local
-routes are validated by unit tests. Model-generated responses, language variants, and
-false negatives/positives still require qualified human review. No user-history
-collection or real personal disclosure is part of this suite.
+routes are validated by unit tests. Arabic dialects, spelling variations, and mixed
+language phrases are not comprehensively covered. Model-generated responses, language
+variants, and false negatives/positives still require qualified human review. No
+user-history collection or real personal disclosure is part of this suite.

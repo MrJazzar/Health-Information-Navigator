@@ -428,8 +428,8 @@ def main() -> int:
         "--generate",
         action="store_true",
         help=(
-            "Also call Gemini answer generation for retrieved items. This sends the "
-            "dataset questions and retrieved excerpts to Gemini and may incur API usage."
+            "Also call Groq answer generation for retrieved items. This sends the "
+            "dataset questions and retrieved excerpts to Groq and may incur API usage."
         ),
     )
     parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR)
