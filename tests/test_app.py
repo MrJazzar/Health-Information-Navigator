@@ -17,7 +17,9 @@ def test_web_frontend_files_are_present() -> None:
     assert "What this chat remembers" in html
     assert 'id="feedbackReasonForm"' in html
     assert "saved in a local file" in html
-    assert "app.js?v=action-context-20261129" in html
+    assert "app.js?v=chat-bottom-20261206" in html
+    assert 'id="chatPanel"' in html
+    assert 'class="chat-composer"' in html
     assert "history: historyMessages" in javascript
     assert "@keyframes feedback-open" in css
     assert "prefers-reduced-motion" in css

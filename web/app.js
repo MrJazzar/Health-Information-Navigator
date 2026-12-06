@@ -211,7 +211,12 @@ function renderConversation(chat, passages) {
     !lastMessage.isClarification && !lastMessage.isError;
   document.querySelector("#answerActions").classList.toggle("hidden", !hasFinalAnswer);
   document.querySelector(".feedback").classList.toggle("hidden", !hasFinalAnswer);
-  if (chat.messages.length) answerCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (chat.messages.length) {
+    const chatPanel = document.querySelector("#chatPanel");
+    requestAnimationFrame(() => {
+      chatPanel.scrollTo({ top: chatPanel.scrollHeight, behavior: "smooth" });
+    });
+  }
 }
 
 function setLoading(isLoading) {
