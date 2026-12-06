@@ -1,233 +1,321 @@
 # Mental Health Navigator
 
-A locally runnable web prototype with an HTML/CSS/JavaScript front end and FastAPI
-back end. It retrieves educational passages from
-*Starting a Conversation About Mental Health: Foundational Training for Students* and
-uses the configured Groq API to phrase an answer. It is an information
-navigator, not diagnosis, psychotherapy, treatment, or emergency response.
+Mental Health Navigator is a local, safety-first prototype for exploring general
+student mental-health and wellbeing information. It combines a FastAPI backend,
+a plain HTML/CSS/JavaScript interface, local PDF retrieval, optional Groq answer
+generation, verified source citations, and an offline-safe local index.
+
+> This project provides educational information, not diagnosis, psychotherapy,
+> medication guidance, treatment, or emergency response. For immediate danger,
+> contact local emergency services.
+
+## Features
+
+- Source-grounded answers with citations to the retrieved book page
+- Arabic and English safety routing with local, private responses
+- One-at-a-time clarifying questions for ambiguous or personal questions
+- Simplify, alternative, source-inspection, copy, and feedback controls
+- Browser-tab chat memory with separate conversations
+- Reading-friendly text size and spacing controls
+- Local PDF extraction, chunking, embedding, cosine retrieval, and feedback
+- Optional Gemini embeddings and Groq answer generation
+- Deterministic retrieval and safety evaluation scripts
+
+## Tech stack
+
+- Python 3.11
+- FastAPI and Uvicorn
+- Groq SDK for answer generation
+- Optional Google Gen AI SDK for Gemini embeddings
+- pypdf for local PDF text extraction
+- NumPy for vector ranking
+- HTML, CSS, and JavaScript
+- pytest for tests
+
+## Project layout
+
+```text
+api.py                 FastAPI application and HTTP endpoints
+app.py                 Local Uvicorn launcher
+config.py              Environment-backed configuration
+src/                    Retrieval, generation, safety, and feedback modules
+scripts/               PDF indexing and inspection tools
+web/                   Browser interface
+tests/                 Automated test suite
+evaluation/            Retrieval, safety, metrics, and human-review tools
+docs/                  Architecture and project-design documentation
+deliverables/          Week deliverables and evidence
+data/                  Source PDF
+storage/               Generated index and extraction artifacts
+```
 
 ## Requirements
 
-- Python 3.11 (or a compatible Python 3 version supported by the installed packages).
-- A Groq API key and generation model are needed for generated answers. Retrieval
-  and PDF indexing can run completely locally without an API.
-- `EMBEDDING_PROVIDER=local` uses a lightweight 1024-dimensional local character/word
-  feature-hash embedding. It does not download a model or send text to an embedding API.
-  Set `EMBEDDING_PROVIDER=gemini` only if you explicitly want Gemini embeddings.
+- Windows 10/11 or another system supported by Python 3.11
+- Python 3.11
+- Internet access only if Groq or Gemini is used
+- A Groq API key for generated answers
 
-## Windows PowerShell setup
+The default embedding provider is local and offline. It uses deterministic
+word, adjacent-word, and character feature hashing. Gemini embeddings are
+optional and require their own API key.
 
-Run from the project root:
+## Windows setup
+
+Run these commands from the repository root:
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-If PowerShell blocks virtual-environment activation, either allow scripts for this
-PowerShell process (`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`) or
-run the environment's executable directly, for example
-`.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
-
-## Source PDF
-
-The project workspace may already contain the source PDF in `data\`. The app uses
-`data\mental_health_book.pdf` when present; otherwise it uses the only `*.pdf` in
-`data\`. If there are multiple PDFs, set `PDF_PATH` in `.env`.
-
-If you need to download the book manually, use the official BCcampus page:
-<https://opentextbc.ca/studentmentalhealth/>. Download the book PDF from that page and
-place it at `data\mental_health_book.pdf`. Do not replace or edit the original source
-without a reason. The project does not perform OCR.
-
-Inspect extracted content and page numbers before indexing:
+If PowerShell blocks virtual-environment activation:
 
 ```powershell
-python scripts/inspect_pdf.py
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
 ```
 
-The script reports total pages and extracted characters, pages with little/no text, and
-any extraction errors. It records printed source page labels when they can be extracted
-from the book footer, and interpolates gaps between consistent numbered footer
-anchors, alongside physical PDF page positions. It writes
-`storage\extraction_report.json` and
-`storage\extracted_text.jsonl`. A page with no text may be scanned or image-heavy; OCR
-is not automatic. Review the source page or choose an appropriate local OCR workflow
-only if needed.
+Alternatively, run the environment executables directly:
 
-## Configure Groq locally
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
 
-If you do not already have a local `.env`, create one from the example. This does not
-overwrite an existing `.env`:
+## Configuration
+
+Create the local environment file:
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
-Set `GROQ_API_KEY` to your Groq key in `.env`; keep the configured `GROQ_MODEL` or choose a
-chat model available to your Groq account. The default is `openai/gpt-oss-120b`.
-The `.env.example` key is a placeholder. Do not paste keys into source files, issue
-trackers, or chat logs. `EMBEDDING_PROVIDER=local` is the default; the book index and
-query embeddings are computed locally and do not require an embedding API key. If you
-explicitly choose `EMBEDDING_PROVIDER=gemini`, set `GEMINI_API_KEY` and
-`GEMINI_EMBEDDING_MODEL` too.
+The following settings are available:
 
-See Groq's [supported models](https://console.groq.com/docs/models) for current
-availability and pricing.
+| Variable | Default | Purpose |
+|---|---:|---|
+| `GROQ_API_KEY` | empty | Required for generated answers |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq chat model |
+| `EMBEDDING_PROVIDER` | `local` | `local` or `gemini` |
+| `GEMINI_API_KEY` | empty | Required only for Gemini embeddings |
+| `GEMINI_EMBEDDING_MODEL` | empty | Required only for Gemini embeddings |
+| `PDF_PATH` | automatic | Optional explicit source-PDF path |
+| `RETRIEVAL_TOP_K` | `3` | Maximum number of passages |
+| `RETRIEVAL_MIN_SIMILARITY` | `0.08` local / `0.62` Gemini | Retrieval threshold |
+| `CHUNK_SIZE_CHARS` | `2600` | Chunk size |
+| `CHUNK_OVERLAP_CHARS` | `400` | Overlap between chunks |
 
-## Build and run
+Do not commit `.env`. It is excluded by `.gitignore`. Check model availability
+and pricing in the provider's current account documentation before use.
 
-Build or refresh the local source index when it is missing or stale:
+### Groq
+
+Set both values in `.env`:
+
+```dotenv
+GROQ_API_KEY=replace_with_your_key
+GROQ_MODEL=openai/gpt-oss-120b
+EMBEDDING_PROVIDER=local
+```
+
+### Optional Gemini embeddings
+
+```dotenv
+EMBEDDING_PROVIDER=gemini
+GEMINI_API_KEY=replace_with_your_key
+GEMINI_EMBEDDING_MODEL=replace_with_a_supported_model_name
+```
+
+The index must be rebuilt whenever the PDF, chunk settings, or embedding provider
+changes.
+
+## Source PDF and index
+
+The source PDF is expected at `data\mental_health_book.pdf`. If it is missing,
+place an official copy there or set `PDF_PATH` in `.env`.
+
+Inspect extraction quality first:
+
+```powershell
+python scripts/inspect_pdf.py
+```
+
+This writes `storage\extraction_report.json` and
+`storage\extracted_text.jsonl`. It does not run OCR.
+
+Build or refresh the retrieval index:
 
 ```powershell
 python scripts/build_index.py
 ```
 
-The source PDF is included in this repository at
-`data\mental_health_book.pdf`, so the source and retrieval index do not depend on a
-file that exists only on a teammate's laptop.
+Generated files include:
 
-Start the backend in the first PowerShell terminal:
+- `storage\index.json`: validated source hash, provider, and vectors
+- `storage\chunks.jsonl`: inspectable chunks and page metadata
+- `storage\extraction_report.json`: extraction diagnostics
+- `storage\extracted_text.jsonl`: extracted text
+
+The application rejects a stale or malformed index instead of using it silently.
+
+## Run locally
+
+Start the complete application:
 
 ```powershell
 python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000/` for the complete web application. The HTML/JavaScript
-front end calls the same FastAPI service for questions, answer controls, and feedback.
-Check backend readiness at `http://127.0.0.1:8000/health` and open its interactive
-API page at `http://127.0.0.1:8000/docs`. The service listens on loopback by default;
-do not expose it to a public network without adding appropriate authentication and
-deployment safeguards. Set `BACKEND_URL` in the local environment if the API uses
-a different address.
+Or use:
 
-The index is stored locally in `storage\index.json`; inspectable chunks are written to
-`storage\chunks.jsonl`. The index includes the source PDF hash and embedding
-configuration. Rebuild it after changing the source, chunking settings, or embedding
-provider. The application refuses a stale or malformed index rather than silently
-using it.
+```powershell
+python app.py
+```
 
-Set `RETRIEVAL_TOP_K`, `RETRIEVAL_MIN_SIMILARITY`, `CHUNK_SIZE_CHARS`, and
-`CHUNK_OVERLAP_CHARS` in `.env` to tune retrieval and chunking. The local embedding
-uses deterministic word, adjacent-word, and character features. Similarity scores are
-ranking aids, not probabilities. Evaluate retrieval against the actual book before
-relying on it.
+Open:
 
-## Clarifying questions and readable answers
+- Application: <http://127.0.0.1:8000/>
+- Health check: <http://127.0.0.1:8000/health>
+- Interactive API: <http://127.0.0.1:8000/docs>
 
-Before answering a normal question, the assistant asks one relevant follow-up question
-to understand the user's focus. For personal situations, it responds warmly and asks
-one question at a time, up to three before giving a source-supported answer. It avoids
-asking for names, contact details, diagnoses, or traumatic details. If the local search
-finds no passages, it can still ask a clarification; after the user replies, it retries
-search with an English query prepared by Groq. If the book still does not support an
-answer, the assistant says so rather than inventing one. Responses follow the user's
-language and use simple wording and short sentences. Reading-friendly answer styling is
-enabled by default; open the `Aa` accessibility settings to adjust it or change the text
-size.
+The server is intentionally bound to loopback. Do not expose it publicly without
+authentication and additional privacy, abuse, and deployment safeguards.
+
+## API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Readiness check |
+| `GET` | `/docs` | Interactive API documentation |
+| `POST` | `/api/ask` | Ask a question or continue a chat |
+| `POST` | `/api/action` | Simplify an answer or suggest an alternative |
+| `POST` | `/api/feedback` | Save a feedback category and optional reason |
+| `POST` | `/api/feedback/delete` | Delete the local feedback file |
+
+Example request:
+
+```powershell
+Invoke-RestMethod -Method Post `
+  -Uri http://127.0.0.1:8000/api/ask `
+  -ContentType 'application/json' `
+  -Body '{"question":"How can I support a stressed friend?"}'
+```
+
+Safety-routed questions are answered locally and are not sent to Groq. Normal
+questions and retrieved passages may be sent to Groq for answer generation.
 
 ## Tests
 
 ```powershell
-pytest -q
+python -m pytest -q
 ```
 
-Tests use temporary PDFs and local embeddings. They do not call Groq or require an
-API key.
+Tests use temporary files and local embeddings. They do not require a Groq key.
 
-## Privacy, feedback, and safety
-
-PDF extraction, chunks, the saved index, and cosine retrieval run on this computer.
-For generated answers, the latest question, recent messages from that chat, its visible
-summary, and retrieved excerpts are sent to the configured Groq API. When a follow-up
-or answer control has no local search matches, recent user messages may also be sent to
-Groq to prepare an English search query for a second local search. Chat history is kept
-in browser `sessionStorage` per tab, separated by chat, and cleared when the tab closes;
-it is not stored by this backend. Review Groq's applicable terms/privacy settings before
-use, and avoid entering identifying or sensitive details. Safety-routed urgent questions
-do not get sent to Groq. Common English and Arabic safety phrases are routed locally;
-phrase matching does not cover every dialect, spelling, or risk situation. The app does
-not monitor users or contact emergency services.
-
-Feedback is stored in `storage\feedback.csv` with a UTC timestamp, random anonymous
-session identifier, feedback category, generic technical label, and any reason entered
-for negative feedback or issue reports. The question text is not stored. Reasons stay
-on this computer; do not include identifying or private health details. Use the app's
-delete button or delete that specific file to remove feedback. The local index and
-extraction artifacts can be removed and regenerated; do not
-distribute those artifacts without reviewing their contents.
-
-## Attribution and license
-
-Primary source: **UBC Student Health and Wellbeing Staff, Jewell Gillies, Barbara
-Johnston, Liz Warwick, Dagmar Devine, Jenny Guild, Arica Hsu, Hamza Islam, Mehakpreet
-Kaur, Malena Mokhovikova, Jackson Mackenzie Nicholls, and Calla Smith. (2021).
-_Starting a conversation about mental health: Foundational training for students_.
-BCcampus.** <https://opentextbc.ca/studentmentalhealth/>
-
-The official BCcampus book page identifies the book content as available under the
-[Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
-Attribution should be retained when reusing or redistributing book material. The book
-page separately credits its cover image to Leo Rivas via Unsplash; that third-party
-image is governed by the [Unsplash License](https://unsplash.com/license), not assumed
-to be covered by the book's CC BY license. The project includes the official book PDF
-in `data\mental_health_book.pdf` and retains its attribution.
+GitHub Actions also runs the test suite on every push and pull request.
 
 ## Evaluation
 
-See [EVALUATION.md](EVALUATION.md) for the initial plan and
-[docs/evaluation_methodology.md](docs/evaluation_methodology.md) for the Week 4
-20-question evaluation dataset, metrics, and Windows commands. Run retrieval evaluation
-with `python -m evaluation.run_evaluation`; generated answer evaluation is an explicit
-opt-in via `--generate` because it sends test prompts and excerpts to Groq and may
-use quota. Run deterministic safety-routing checks with
-`python -m evaluation.run_safety_tests`. After human annotation, recalculate metrics
-with `python -m evaluation.score_results <results.csv-or-json>`. Reports are timestamped
-in `evaluation/results/` and excluded from Git. The user test template is
-`evaluation/user_testing_template.csv`; no participant outcomes are pre-populated.
-Targets remain proposed until real review/testing confirms them.
+Run retrieval and deterministic evaluation:
 
-## Week 5 design notes
+```powershell
+python -m evaluation.run_evaluation
+python -m evaluation.run_safety_tests
+```
 
-See [the conversation flow](docs/conversation_flow.md),
-[system architecture](docs/system_architecture.md), and
-[Shneiderman's Eight Golden Rules checklist](docs/shneiderman_golden_rules.md).
-The [Gemini backend demonstration report](docs/gemini_backend_demo.md) records the
-previous successful generation call and includes instructions for demonstrating the
-local HTTP API. The source PDF and Gemini index were previously validated, and human
-review of the recorded response is still pending.
+Generate-model evaluation is opt-in because it sends fictional prompts and
+retrieved excerpts to Groq:
+
+```powershell
+python -m evaluation.run_evaluation --generate
+```
+
+You can limit generated-answer evaluation to selected questions:
+
+```powershell
+python -m evaluation.run_evaluation --generate --question-ids MHN-01,MHN-02,MHN-20
+```
+
+Timestamped reports are written to `evaluation/results/`, while raw reports are
+ignored by Git. Human review fields can be added after annotation.
+
+See:
+
+- [EVALUATION.md](EVALUATION.md)
+- [evaluation methodology](docs/evaluation_methodology.md)
+- [system architecture](docs/system_architecture.md)
+- [conversation flow](docs/conversation_flow.md)
+- [safety test plan](docs/safety_test_plan.md)
+
+Targets are proposals, not verified achievements, until human reviewers collect
+and report real results.
+
+## Privacy and safety
+
+- PDF extraction, chunks, local retrieval, and feedback are handled on the user's
+  computer.
+- Chat history is stored in browser `sessionStorage`, separated by chat, and
+  clears when the browser tab closes.
+- Normal questions may send the latest question, recent chat context, a visible
+  summary, and retrieved excerpts to Groq.
+- Safety-routed urgent or high-risk questions do not use Groq.
+- Feedback stores a UTC timestamp, random anonymous session ID, category,
+  generic technical label, and optional reason. It does not store the question
+  text.
+- Do not enter names, diagnoses, private medical records, or traumatic details.
+- Pattern-based safety routing is not comprehensive and cannot guarantee crisis
+  detection or clinical safety.
+
+Use the application's delete controls or remove `storage\feedback.csv` to clear
+feedback. Rebuildable index and extraction files can be deleted and regenerated.
+
+## Attribution and licensing
+
+Primary source:
+
+**UBC Student Health and Wellbeing Staff, Jewell Gillies, Barbara Johnston,
+Liz Warwick, Dagmar Devine, Jenny Guild, Arica Hsu, Hamza Islam, Mehakpreet
+Kaur, Malena Mokhovikova, Jackson Mackenzie Nicholls, and Calla Smith (2021),
+_Starting a Conversation About Mental Health: Foundational Training for
+Students_, BCcampus.**
+
+Official source: <https://opentextbc.ca/studentmentalhealth/>
+
+The book is described by BCcampus as available under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Preserve attribution
+and the license link when reusing the book content. The cover image has separate
+credits and may be governed by the
+[Unsplash License](https://unsplash.com/license).
+
+No project license is claimed in this README unless the repository maintainer
+adds a license file.
 
 ## Troubleshooting
 
-- **Missing PDF:** place it at `data\mental_health_book.pdf`, or set `PDF_PATH`.
-- **No extracted text:** inspect `storage\extraction_report.json`; scan-only pages
-  require a deliberate OCR process outside this prototype.
-- **Index missing/stale:** run `python scripts/build_index.py` again.
-- **Embedding dimension/configuration error:** use the same `EMBEDDING_PROVIDER` and
-  model configuration for indexing and app startup, then rebuild the index.
-- **Missing key/model:** set `GROQ_API_KEY` and `GROQ_MODEL` in local `.env`. Never
-  commit `.env`.
-- **Groq rate limit/network/API error:** wait, check account access and model
-  availability, then retry. The app reports the failure rather than fabricating an
-  answer.
-- **Unsupported question:** retrieval may return no sufficiently relevant passage;
-  rephrase it or consult an appropriate qualified professional or official resource.
+| Problem | Resolution |
+|---|---|
+| Missing PDF | Put it at `data\mental_health_book.pdf` or set `PDF_PATH` |
+| No extracted text | Inspect the extraction report; scanned pages may need OCR |
+| Missing index | Run `python scripts/build_index.py` |
+| Stale index | Rebuild after changing PDF, embedding provider, or chunk settings |
+| Missing Groq key | Set `GROQ_API_KEY` and `GROQ_MODEL` in local `.env` |
+| Groq error | Check key, model availability, account access, and quota |
+| Retrieval misses a question | Rephrase it or reduce the similarity threshold cautiously |
+| Test packages missing | Run `python -m pip install -r requirements.txt` |
 
-## What this system does not do
+## GitHub upload checklist
 
-- It does not diagnose, prescribe, recommend medication, provide psychotherapy,
-  or replace a qualified professional.
-- It does not monitor a user, contact emergency services, or guarantee crisis
-  detection or clinical safety.
-- It does not guarantee that generated answers are correct; source passages,
-  limitations, and answer controls remain visible.
+Before pushing:
 
-## Week 8–9 checkpoint
-
-- The prototype runs locally from this repository using the setup above; generated answers use Groq model `openai/gpt-oss-120b` and require `GROQ_API_KEY` in the local `.env` file.
-- The bilingual Safety feature is live in the app; the screenshot below shows a treatment request and its Arabic safety response.
-
-![Bilingual Safety feature running in the app](<deliverables/Week 8-9/Navigator Team_W8-9_Safety_01_Arabic.png>)
+1. Confirm `.env` is not tracked.
+2. Confirm no API key or credential appears in source or documentation.
+3. Run `python -m pytest -q`.
+4. Run `git --no-pager status --short`.
+5. Review the PDF and its attribution/license.
+6. Review `storage\feedback.csv` and remove any real feedback before publishing.
+7. Keep generated reports outside Git unless intentional and reviewer-approved.
+8. Do not claim that this prototype is clinically validated or an emergency service.
